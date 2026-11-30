@@ -173,7 +173,7 @@ jobs:
 
       - name: 归档
         if: steps.sign.outputs.ok == '1'
-        timeout-minutes: 15
+        timeout-minutes: 45
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
           KID: ${{ secrets.ASC_KEY_ID }}
