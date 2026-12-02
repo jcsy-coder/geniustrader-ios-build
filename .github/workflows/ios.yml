@@ -98,6 +98,7 @@ jobs:
         id: sign
         env:
           UNSIGNED: ${{ inputs.unsigned }}
+          AUTO: ${{ vars.AUTO_SIGN || 'false' }}
           KID: ${{ secrets.ASC_KEY_ID }}
           ISS: ${{ secrets.ASC_ISSUER_ID }}
           P8: ${{ secrets.ASC_KEY_P8 }}
@@ -110,6 +111,27 @@ jobs:
           set -euo pipefail
           if [ "$UNSIGNED" = "true" ]; then
             echo "· 手动指定走未签名编译（跳过 Apple 签名服务，避免归档卡死）"
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 自动签名只在需要新增能力（例如 App Group）时临时打开：
+          # 用 ASC API Key + 分发证书让 xcodebuild 现场创建/更新 App ID 能力与 profile。
+          # 现有手工描述文件不含 App Group，默认仍走原来的 manual 流程。
+          if [ "$AUTO" = "true" ]; then
+            ok=1
+            for n in KID ISS P8 TEAM P12; do
+              if [ -z "${!n}" ]; then
+                echo "· 自动签名缺少 $n"
+                ok=0
+              fi
+            done
+            if [ "$ok" = "1" ]; then
+              echo "· 自动签名模式：允许 Xcode 创建/更新 App Group 与描述文件"
+              echo "auto=1" >> "$GITHUB_OUTPUT"
+              echo "ok=1" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::AUTO_SIGN=true 但签名材料不齐，无法自动创建描述文件"
             echo "ok=0" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -190,18 +212,40 @@ jobs:
             grep -q "127.0.0.1 $h" /etc/hosts || echo "127.0.0.1 $h" | sudo tee -a /etc/hosts >/dev/null
             grep -q "::1 $h" /etc/hosts || echo "::1 $h" | sudo tee -a /etc/hosts >/dev/null
           done
-          xcodebuild archive \
-            -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath build/GeniusTrader.xcarchive \
-            DEVELOPMENT_TEAM="$TEAM" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            "OTHER_CODE_SIGN_FLAGS=--timestamp=none" \
-            MARKETING_VERSION="${{ inputs.marketing_version || '2.5.2' }}" \
-            2>&1 | tee build/archive.log
+          if [ "${{ steps.sign.outputs.auto }}" = "1" ]; then
+            # App Group 是新增能力：让 xcodebuild 用 ASC Key 现场把两个 App ID
+            # 的能力和描述文件补齐，不能再用仓库里那份 316 的旧 profile。
+            xcodebuild archive \
+              -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath build/GeniusTrader.xcarchive \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KID}.p8" \
+              -authenticationKeyID "$KID" \
+              -authenticationKeyIssuerID "$ISS" \
+              DEVELOPMENT_TEAM="$TEAM" \
+              CODE_SIGN_STYLE=Automatic \
+              PROVISIONING_PROFILE_SPECIFIER="" \
+              CODE_SIGN_IDENTITY="Apple Distribution" \
+              "OTHER_CODE_SIGN_FLAGS=--timestamp=none" \
+              MARKETING_VERSION="${{ inputs.marketing_version || '2.5.16' }}" \
+              2>&1 | tee build/archive.log
+          else
+            xcodebuild archive \
+              -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath build/GeniusTrader.xcarchive \
+              DEVELOPMENT_TEAM="$TEAM" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="Apple Distribution" \
+              "OTHER_CODE_SIGN_FLAGS=--timestamp=none" \
+              MARKETING_VERSION="${{ inputs.marketing_version || '2.5.16' }}" \
+              2>&1 | tee build/archive.log
+          fi
           echo "--- 归档内容 ---"
           du -sh build/GeniusTrader.xcarchive
 
@@ -217,11 +261,33 @@ jobs:
           set -euo pipefail
           sed -e "s/__TEAM_ID__/$TEAM/g" -e "s|__WIDGET_PROFILE_NAME__|$WPROF_NAME|g" \
             ci/ExportOptions.plist > build/ExportOptions.plist
-          xcodebuild -exportArchive \
-            -archivePath build/GeniusTrader.xcarchive \
-            -exportPath build/export \
-            -exportOptionsPlist build/ExportOptions.plist \
-            2>&1 | tee build/export.log
+          if [ "${{ steps.sign.outputs.auto }}" = "1" ]; then
+            python3 - <<'PY'
+          import plistlib
+          p = 'build/ExportOptions.plist'
+          with open(p, 'rb') as f:
+              d = plistlib.load(f)
+          d['signingStyle'] = 'automatic'
+          d.pop('provisioningProfiles', None)
+          with open(p, 'wb') as f:
+              plistlib.dump(d, f)
+          PY
+            xcodebuild -exportArchive \
+              -archivePath build/GeniusTrader.xcarchive \
+              -exportPath build/export \
+              -exportOptionsPlist build/ExportOptions.plist \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${KID}.p8" \
+              -authenticationKeyID "$KID" \
+              -authenticationKeyIssuerID "$ISS" \
+              2>&1 | tee build/export.log
+          else
+            xcodebuild -exportArchive \
+              -archivePath build/GeniusTrader.xcarchive \
+              -exportPath build/export \
+              -exportOptionsPlist build/ExportOptions.plist \
+              2>&1 | tee build/export.log
+          fi
           ls -lh build/export
 
       - name: 上传 TestFlight
