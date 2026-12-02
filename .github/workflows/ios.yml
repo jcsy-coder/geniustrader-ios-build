@@ -228,7 +228,6 @@ jobs:
               DEVELOPMENT_TEAM="$TEAM" \
               CODE_SIGN_STYLE=Automatic \
               PROVISIONING_PROFILE_SPECIFIER="" \
-              CODE_SIGN_IDENTITY="Apple Distribution" \
               "OTHER_CODE_SIGN_FLAGS=--timestamp=none" \
               MARKETING_VERSION="${{ inputs.marketing_version || '2.5.16' }}" \
               2>&1 | tee build/archive.log
