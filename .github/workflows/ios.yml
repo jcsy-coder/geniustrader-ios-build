@@ -229,7 +229,7 @@ jobs:
               CODE_SIGN_STYLE=Automatic \
               PROVISIONING_PROFILE_SPECIFIER="" \
               "OTHER_CODE_SIGN_FLAGS=--timestamp=none" \
-              MARKETING_VERSION="${{ inputs.marketing_version || '2.5.16' }}" \
+              MARKETING_VERSION="${{ inputs.marketing_version || '2.5.22' }}" \
               2>&1 | tee build/archive.log
           else
             xcodebuild archive \
@@ -242,7 +242,7 @@ jobs:
               CODE_SIGN_STYLE=Manual \
               CODE_SIGN_IDENTITY="Apple Distribution" \
               "OTHER_CODE_SIGN_FLAGS=--timestamp=none" \
-              MARKETING_VERSION="${{ inputs.marketing_version || '2.5.16' }}" \
+              MARKETING_VERSION="${{ inputs.marketing_version || '2.5.22' }}" \
               2>&1 | tee build/archive.log
           fi
           echo "--- 归档内容 ---"
