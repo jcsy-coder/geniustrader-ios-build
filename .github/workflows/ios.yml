@@ -218,7 +218,7 @@ jobs:
           PROJECT_VERSION="$(sed -n 's/.*MARKETING_VERSION:[[:space:]]*"\([^"]*\)".*/\1/p' project.yml | head -1)"
           APP_VERSION="${{ inputs.marketing_version }}"
           APP_VERSION="${APP_VERSION:-$PROJECT_VERSION}"
-          echo "版本号：$APP_VERSION（project.yml: $PROJECT_VERSION）"
+          echo "版本号：${APP_VERSION}（project.yml: ${PROJECT_VERSION}）"
           if [ "${{ steps.sign.outputs.auto }}" = "1" ]; then
             # App Group 是新增能力：让 xcodebuild 用 ASC Key 现场把两个 App ID
             # 的能力和描述文件补齐，不能再用仓库里那份 316 的旧 profile。
