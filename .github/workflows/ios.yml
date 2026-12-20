@@ -99,7 +99,13 @@ jobs:
         run: bash preview.sh
       - name: Capture settings, navigation and shop
         timeout-minutes: 20
-        run: bash capture.sh
+        run: |
+          sed -i '' 's/for n in 3 6 13 16 2 5; do/for n in 2 3; do/; s/then sleep 28; else sleep 14;/then sleep 50; else sleep 36;/' capture.sh
+          bash capture.sh
+          sleep 18
+          DEVICE=$(python3 -c 'import json;devices=json.load(open("devices.json"))["devices"];print(next(d["udid"] for k in sorted(devices,reverse=True) if "iOS" in k for d in devices[k] if "iPhone" in d["name"] and "Max" not in d["name"] and "Pro" in d["name"]))')
+          xcrun simctl io "$DEVICE" screenshot previews/screen23.png
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
