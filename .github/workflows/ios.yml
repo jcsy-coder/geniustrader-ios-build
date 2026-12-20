@@ -98,9 +98,14 @@ jobs:
         timeout-minutes: 28
         run: bash preview.sh
       - name: Capture settings, navigation and shop
-        timeout-minutes: 5
-        run: bash capture.sh
+        timeout-minutes: 10
+        run: |
+          sed -i '' 's/Debug-iphonesimulator/Release-iphonesimulator/g' capture.sh
+          test -d build/dd/Build/Products/Release-iphonesimulator
+          bash -x capture.sh
+
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ui-preview
           path: previews/*.png
