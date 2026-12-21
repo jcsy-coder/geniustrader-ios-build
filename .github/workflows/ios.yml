@@ -98,15 +98,15 @@ jobs:
         run: |
           set -euo pipefail
           xcrun simctl list runtimes
-          id=$(xcrun simctl list -j devices available | python3 -c 'import json,sys;devices=json.load(sys.stdin)["devices"];print(next(d["udid"] for k in sorted(devices,reverse=True) if "iOS" in k for d in devices[k] if "iPhone" in d["name"]))')
+          id=$(xcrun simctl list -j devices available | python3 -c 'import json,sys;devices=json.load(sys.stdin)["devices"];print(next(d["udid"] for k in sorted(devices,reverse=True) if "iOS" in k for d in devices[k] if d["name"] in ("iPhone 16 Pro","iPhone 16","iPhone 17 Pro","iPhone 17","iPhone 15 Pro")))')
           echo "SIM=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
-          xcrun simctl bootstatus "$id" -b
       - name: Build simulator app
         run: |
           set -euo pipefail
           xcodegen generate
           xcodebuild -scheme GeniusTrader -project GeniusTrader.xcodeproj -configuration Debug -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath SimBuild CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" PROVISIONING_PROFILE_SPECIFIER="" ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO build > "$RUNNER_TEMP/sim.log" 2>&1 || { grep -m 12 'error:' "$RUNNER_TEMP/sim.log" | cut -c 1-230; exit 1; }
+          xcrun simctl boot "$SIM"
+          xcrun simctl bootstatus "$SIM" -b
           xcrun simctl install "$SIM" SimBuild/Build/Products/Debug-iphonesimulator/GeniusTrader.app
       - name: Render profile sheets
         run: |
@@ -116,11 +116,12 @@ jobs:
             xcrun simctl ui "$SIM" appearance dark
             if [ "$i" = 3 ];then xcrun simctl ui "$SIM" appearance light;fi
             xcrun simctl launch --terminate-running-process "$SIM" cn.myshiwu.geniustrader -AppleLanguages "(zh-Hans)" -testRank "$i"
-            sleep 6
-            xcrun simctl io "$SIM" screenshot "previews/rank$i.png"
+            sleep 10
+            xcrun simctl io "$SIM" screenshot --display=1 "previews/rank$i.png" || xcrun simctl io "$SIM" screenshot "previews/rank$i.png"
             sips --resampleWidth 430 "previews/rank$i.png" --out "previews/small$i.png" >/dev/null
           done
       - name: Store sheets
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: profile-sheets
